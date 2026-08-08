@@ -90,23 +90,42 @@ send**로 한다. 이 경로는 coordinator preamble이 안 붙으므로 지시 
 `task-create` 응답 JSON에는 spec 개행이 raw로 섞여 python `json.loads` 기본 파서가 깨진다 →
 `strict=False`로 파싱하거나 `orca orchestration task-list --json`에서 방금 만든 id를 찾는다.
 
+**여러 워커가 같은 파일을 고쳐야 하면, 각자 자기 몫만 고치라고 지시문에 못박는다.** 상태표·인덱스
+처럼 워커마다 한 줄씩 건드리는 파일이 그렇다. 이 한 문장이 있으면 지휘자의 통합은 줄 단위 합치기로
+끝나고, 없으면 파일 전체가 충돌한다. 실측(2026-08-08): 워커 3개에게 "`_status.md`는 네 행만
+갱신해라"를 넣어 3-way 통합에서 충돌 0건이었다.
+
+> 지시문 예: `_status.md`는 네 행(TASK-003)만 갱신해라. 다른 행은 건드리지 마라.
+
 ## 6. 기동 확인 — 건너뛰지 않는다
 
-`orca terminal list --json`에서 각 워커의 **탭 제목**을 본다. 탭 제목은 앞에 상태 글리프가 붙은
-워커의 Claude Code 세션 이름이고, 세션 이름이 없으면 저장소 기본값으로 떨어진다.
+`orca terminal list`에서 각 워커의 **앞 글리프**를 본다. 점자 스피너(`⠐`·`⠂`)면 지금 돌고 있는
+것이고, `✳`면 입력 대기다.
 
-| 제목 | 판정 |
+| 글리프 | 판정 |
 |---|---|
-| `⠐ TASK-006 push-receive-routing 구현` (작업 내용) | 지시를 받았다 |
-| `✳ myrepo(main)` 꼴 (`<repo>(<branch>)`), `✳ Claude Code`, `null`/빈 값 | **못 받았다** → 5번의 `terminal send`를 재전송 |
+| `⠐`·`⠂` 스피너 | **받았다.** 제목이 아직 기본값이어도 그렇다 |
+| `✳` + 작업 내용 제목 | 받아서 **끝내고** 대기 중 |
+| `✳` + 기본 제목(`Claude Code`, `<repo>(<branch>)`, 빈 값) | **판정 불가** → 아래 `terminal read`로 확인 |
 
-앞 글리프는 점자 스피너(`⠐`·`⠂`)면 지금 돌고 있는 것, `✳`면 입력 대기다.
-`terminal read`의 tail은 정상 동작 중인 워커에서도 비어 있을 수 있어 생존 판정 근거가 아니다.
+**제목(세션 이름)만으로 판정하지 않는다.** 워커가 자기 세션 이름을 붙이는 것은 선택이고 시점도
+제각각이다 — 실측(2026-08-08): 워커 3개가 지시를 받아 `/fw-plan`을 실행 중인데 40초 시점 제목이
+셋 다 `⠂ Claude Code`(기본값)였고, 작업을 마친 뒤에도 `✳ Claude Code`로 남았다. 같은 라운드의
+다른 워커는 `✳ 전송가시성 phase 시딩 및 task 분해`로 스스로 이름을 붙였다. 제목을 "못 받았다"의
+근거로 삼으면 **멀쩡히 일하는 워커에게 지시를 두 번 보내 같은 작업을 두 번 시킨다.**
 
-**워커 탭 제목을 지휘자가 `terminal rename`하지 않는다** — 제목이 곧 워커의 세션 이름이라 덮어쓰면
-이 판정 신호가 죽는다. 워커 구분은 워크트리 이름(`--name <slug>`)으로 한다.
+애매하면 화면을 직접 본다. 이것이 가장 확실한 접수 증거다:
 
-## 7. 감독
+```bash
+orca terminal read --terminal <handle> --limit 20
+```
+
+보낸 지시문이나 워커가 그것을 읽고 움직인 흔적(`Skill(...)`, 파일 읽기)이 보이면 받은 것이다.
+
+**워커 탭 제목을 지휘자가 `terminal rename`하지 않는다** — 제목이 곧 워커의 세션 이름이다.
+워커 구분은 워크트리 이름(`--name <slug>`)으로 한다.
+
+## 7. 감독 — 이벤트를 유일한 완료 신호로 삼지 않는다
 
 ```bash
 orca orchestration check --wait --types worker_done,escalation,decision_gate \
@@ -115,8 +134,22 @@ orca orchestration check --wait --types worker_done,escalation,decision_gate \
 
 백그라운드로 돌리고 **파서를 붙이지 않는다**(출력이 keepalive 여러 줄 + 최종 JSON). 완료 후 파일을
 직접 읽어 파싱한다. `{count:0}`이나 timeout은 실패가 아니라 정상 체크포인트다 → 다시 건다.
-기다리는 동안 지휘자는 자기 작업을 계속한다. 워커가 의심스러우면
-`orca terminal read --terminal <h> --limit 60 --json`으로 걸린 지점을 본다.
+기다리는 동안 지휘자는 자기 작업을 계속한다.
+
+**이 채널은 조용히 죽을 수 있다.** 실측(2026-08-08): 대기 중이던 `check`가 `consumer_fenced`
+(`"This mailbox consumer was replaced while waiting."`)로 끝났고, 그 뒤 워커 3개가 모두 작업을
+마쳤는데 `worker_done`은 한 건도 받지 못했다. 워커가 보고를 안 한 것인지 채널이 삼킨 것인지
+지휘자는 구별할 수 없다.
+
+그래서 **완료 판정은 산출물을 직접 폴링한다.** 이벤트는 보조 신호다:
+
+```bash
+git -C <워크트리> status --short     # 기대한 파일이 생겼는가
+orca terminal list | grep <slug>     # 글리프가 ✳ (대기)인가
+```
+
+`consumer_fenced`는 실패가 아니라 채널이 대체된 것이다 → 다시 건다.
+워커가 의심스러우면 `orca terminal read --terminal <h> --limit 60`으로 걸린 지점을 본다.
 
 ## 8. 통합 — 지휘자 몫
 
@@ -152,7 +185,7 @@ orca worktree rm --worktree name:<slug> --json
 | primary 워크트리에서 pull/commit | 체크아웃 브랜치가 남의 것일 수 있고 실패가 조용하다 |
 | force push, 공유 브랜치 히스토리 재작성 | — |
 | `/tmp` 고정 이름 임시 파일 | 동시 워커가 서로 덮어쓴다 → 세션 scratchpad 경로를 쓴다 |
-| 워커 탭 제목 rename | 6번의 기동 판정 신호를 죽인다 |
+| 워커 탭 제목 rename | 제목이 곧 워커의 세션 이름이다. 워커 구분은 워크트리 이름으로 |
 
 ## 함정 요약
 
@@ -160,7 +193,9 @@ orca worktree rm --worktree name:<slug> --json
 |---|---|
 | task는 `dispatched`인데 워커가 안 움직인다 | `--inject` 주입 실패 → `terminal send --enter`로 재전송 |
 | 워커가 첫 명령에서 멈춰 있다 | 커스텀 모델인데 `--dangerously-skip-permissions`가 빠졌다 |
-| `terminal read` tail이 비어 있다 | 판정 근거가 아니다. 탭 제목을 본다 |
+| `task-create`가 `No Run is bound` / `no longer bound to Run <id>`로 거부한다 | Run 바인딩이 세션 도중 풀렸다 → `orca orchestration run-use --id <run_id>`로 다시 붙인 뒤 재시도. **플래그는 `--run`이 아니라 `--id`다.** 워크트리 생성이 원인은 아니다(반증 실측) |
+| `check --wait`가 `consumer_fenced`로 끝난다 | 다른 소비자가 대체했다. 실패가 아니다 → 다시 건다. 그 사이 `worker_done`은 유실될 수 있으니 완료는 산출물로 판정한다 |
 | `task-create --json` 파싱 실패 | spec 개행이 raw로 섞임 → `strict=False` 또는 `task-list --json` |
+| 목록·조회가 **0건**으로 나온다 | 부재의 증거가 아니다. 먼저 **자기 파서를 의심하라** — 응답의 태스크 객체 키는 호출에 따라 `id`이기도 `task_id`이기도 하다. 0건이면 원본 JSON을 먼저 눈으로 확인한다 |
 | `git push origin main`이 "Everything up-to-date" | 로컬 main은 최신인데 **체크아웃 브랜치가 main이 아니다** |
 | 재dispatch가 안 먹는다 | task가 `dispatched` 상태 → `task-update --id <id> --status ready` 후 재시도 |
