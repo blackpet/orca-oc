@@ -1,5 +1,146 @@
 # orca-oc
 
+**English** | [한국어](#한국어)
+
+A Claude Code skill for running several jobs at the same time. The session that runs `/orca-oc`
+becomes the **coordinator**, launching one isolated git worktree and one [Orca](https://orca.computer)
+worker agent per job, each branched off `origin/main`, and supervising them.
+
+Worktree isolation is a hard requirement, not a preference. When several workers share one checkout,
+their branches and uncommitted changes overwrite each other.
+
+---
+
+## What it solves
+
+Launching parallel workers with Orca is not hard in itself, but you step into the same traps every
+time. You never confirm the instructions actually reached a worker, so an empty session idles for
+hours. The coordinator commits from the primary worktree and lands the commit on some other session's
+branch. A custom-model worker sits blocked on a permission prompt.
+
+This skill freezes the procedure and those trap avoidances into one place. Most of the rules in it
+came out of real incidents, and each one carries the reason it exists.
+
+## Requirements
+
+- **Orca** — the `orca` CLI on `PATH`, with `runtimeState: ready` in `orca status`
+- **Claude Code** — the session running the skill must live **inside an Orca terminal**
+  (the `ORCA_TERMINAL_HANDLE` environment variable has to be present for it to act as coordinator)
+- **A git repository** — with an `origin/main` for workers to branch from
+
+## Installation
+
+### Recommended: install from the marketplace (user scope)
+
+```bash
+claude plugin marketplace add blackpet/orca-oc
+claude plugin install orca-oc@orca-oc --scope user
+```
+
+> **User scope is the recommended choice.** This skill is not tied to any one project — it is about
+> *how you run work in parallel on this machine*. You will reach for it in every repository you work
+> in, so install it once globally for your user instead of separately per project.
+> `--scope user` is already the default for `claude plugin install`, but spell it out to make the
+> intent explicit.
+
+Inside Claude Code, the `/plugin` menu does the same thing.
+
+After installing, start a new session and confirm `/orca-oc` is picked up:
+
+```bash
+claude plugin list
+```
+
+### Alternative: drop the file into a skills directory
+
+If you would rather keep the file without plugin management:
+
+```bash
+git clone https://github.com/blackpet/orca-oc.git /tmp/orca-oc
+mkdir -p ~/.claude/skills/orca-oc
+cp /tmp/orca-oc/skills/orca-oc/SKILL.md ~/.claude/skills/orca-oc/
+```
+
+`~/.claude/skills/` is user scope; `<project>/.claude/skills/` is project scope. Here too, and for
+the same reason as above, user scope is what you want.
+
+> ⚠️ Do not use both methods at once. If `~/.claude/skills/orca-oc/` is still there after a
+> marketplace install, the same skill gets registered twice. Once you pick one, delete the other.
+
+### Update / remove
+
+```bash
+claude plugin update orca-oc      # pull the latest (applies after a restart)
+claude plugin uninstall orca-oc
+claude plugin marketplace remove orca-oc
+```
+
+## Usage
+
+```
+/orca-oc <job description or list of jobs>
+```
+
+Example:
+
+```
+/orca-oc refactor auth, retry payment webhooks, migrate the search index — all three at once
+```
+
+If the request does not split into two or more jobs, the skill will not launch workers; it decides
+to just do the work directly. If the list is ambiguous, it asks before starting.
+
+## How a run goes
+
+| Step | What happens |
+|---|---|
+| 1 | Name the coordinator session (self-injected `/rename` plus a tab title) |
+| 2 | Refresh main with `git fetch origin`. **The primary worktree is never touched** |
+| 3 | Create an orchestration Run |
+| 4 | Launch one worktree and one worker per job, branched off `origin/main` |
+| 5 | Inject the instructions directly with `orca terminal send --enter` |
+| 6 | Confirm from the tab title that each worker **actually received** its instructions; resend if not |
+| 7 | Put `orchestration check --wait` in the background and keep working as coordinator |
+| 8 | Integrate only through `git push origin <sha>:main` |
+| 9 | Remove a worktree only after confirming its output landed on main |
+
+The exact commands and the reasoning behind each step live in
+[`skills/orca-oc/SKILL.md`](skills/orca-oc/SKILL.md).
+
+## Traps the skill is built to avoid
+
+| Symptom | Actual cause |
+|---|---|
+| Task shows `dispatched` but the worker never moves | `dispatch --inject` failed to inject. Resend with `terminal send --enter` |
+| Worker is stuck on its very first command | Custom model launched without `--dangerously-skip-permissions` |
+| `terminal read` returns an empty tail | Not a liveness signal. Read the tab title instead |
+| `task-create --json` fails to parse | Raw newlines from the spec leak into the JSON. Parse with `strict=False`, or query `task-list --json` |
+| `git push origin main` says "Everything up-to-date" | Local main really is current — **the checked-out branch just isn't main** |
+
+## A useful side effect: naming sessions automatically
+
+A skill cannot call Claude Code's built-in slash commands directly, but inside an Orca terminal there
+is a path for sending input back to yourself.
+
+```bash
+orca terminal send --terminal "$ORCA_TERMINAL_HANDLE" --text "/rename <name>" --enter
+```
+
+It lands in the input queue and runs **when the turn ends**, so do not try to verify it within the
+same turn, and never send it while a question or permission dialog is open (the input goes into that
+dialog instead). With several workers running, this is what lets you tell the tabs apart by title
+alone.
+
+## License
+
+MIT
+
+---
+
+# 한국어
+
+[English](#orca-oc) | **한국어**
+
 **여러 작업을 동시에 돌리기 위한 Claude Code 스킬.** `/orca-oc`를 실행한 세션이 **지휘자**가 되어,
 작업 하나당 격리된 git 워크트리 하나와 [Orca](https://orca.computer) 워커 에이전트 하나를
 `origin/main` 기점으로 띄우고 감독한다.
