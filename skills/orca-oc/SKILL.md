@@ -1,20 +1,27 @@
 ---
 name: orca-oc
-description: Use when the user wants two or more independent jobs run at the same time by Orca-managed worker agents in isolated git worktrees, with this session supervising them. Triggers include /orca-oc, "워커 띄워", "워크트리 워커", "병렬로 동시에 돌려", "오케스트레이션", "동시에 여러 작업".
+description: Use when the user wants one or more jobs run by Orca-managed worker agents in isolated git worktrees, with this session supervising them — a single job still gets its own worktree worker, never the current checkout. Triggers include /orca-oc, "워커 띄워", "워크트리 워커", "병렬로 동시에 돌려", "오케스트레이션", "동시에 여러 작업".
 ---
 
 # orca-oc (Orca 워크트리 워커 오케스트레이션)
 
 이 세션이 **지휘자**가 되어, 작업 하나당 워크트리 하나 + 워커 에이전트 하나를 띄우고 감독한다.
-워크트리 격리는 선택이 아니라 **필수 조건**이다 — 워커 여럿이 한 체크아웃을 공유하면 브랜치와
-미커밋 변경이 서로를 덮어쓴다.
+워크트리 격리는 선택이 아니라 **필수 조건**이다 — 한 체크아웃을 공유하면 브랜치와 미커밋 변경이
+서로를 덮어쓴다. 이는 워커가 여럿일 때만의 이야기가 아니다: 지휘자가 앉아 있는 체크아웃도
+**다른 세션이 동시에 쓰고 있을 수 있는 남의 작업 공간**이다.
 
 ## 인자
 
 `/orca-oc <작업 설명 또는 작업 목록>`
 
-작업이 2개 이상으로 갈라지지 않으면 워커를 띄우지 말고 그냥 직접 한다. 목록이 모호하면
-착수 전에 사용자에게 묻는다. 각 작업에 kebab-case slug 하나씩 붙인다(워크트리 이름이 된다).
+**작업이 하나뿐이어도 워커를 띄운다. 지금 있는 체크아웃에서 직접 하지 않는다.** 이 스킬이
+호출됐다는 사실 자체가 "여기서 하지 말라"는 뜻이다 — 지휘자의 워크트리는 다른 세션이 함께 쓰고
+있을 수 있고, 거기서 브랜치를 만들거나 갈아타면 남의 세션이 보고 있던 브랜치가 발밑에서 바뀐다.
+증상은 조용하다(그 세션의 다음 커밋이 엉뚱한 브랜치에 얹힌다). 작업 개수는 **워커를 몇 개 띄울지**만
+정할 뿐, **워크트리를 쓸지 말지**는 정하지 않는다.
+
+목록이 모호하면 착수 전에 사용자에게 묻는다. 각 작업에 kebab-case slug 하나씩 붙인다
+(워크트리 이름이 된다).
 
 ## 전제 — 하나라도 아니면 멈추고 보고한다
 
@@ -183,6 +190,7 @@ orca worktree rm --worktree name:<slug> --json
 |---|---|
 | `git reset --hard`, `git stash -u` | 남의 미커밋 변경·untracked 파일이 함께 날아간다 (실사고 있음) |
 | primary 워크트리에서 pull/commit | 체크아웃 브랜치가 남의 것일 수 있고 실패가 조용하다 |
+| 지휘자 워크트리에서 브랜치 생성·체크아웃 | 같은 이유다. 그 체크아웃은 다른 세션이 쓰고 있다 — 작업 브랜치는 워커 워크트리에서만 만든다 |
 | force push, 공유 브랜치 히스토리 재작성 | — |
 | `/tmp` 고정 이름 임시 파일 | 동시 워커가 서로 덮어쓴다 → 세션 scratchpad 경로를 쓴다 |
 | 워커 탭 제목 rename | 제목이 곧 워커의 세션 이름이다. 워커 구분은 워크트리 이름으로 |
