@@ -1,7 +1,7 @@
 {
   "name": "orca-oc",
-  "version": "0.2.0",
-  "description": "Orca 워크트리 워커 오케스트레이션 스킬. /orca-oc 를 실행한 Claude Code 세션이 지휘자가 되어, 작업 하나당 격리된 git 워크트리 하나와 워커 에이전트 하나를 origin/main 기점으로 띄우고 감독한다.",
+  "version": "0.3.0",
+  "description": "Orca 워크트리 워커 오케스트레이션 스킬. /orca-oc 를 실행한 Claude Code 세션이 지휘자가 되어, 작업 하나당 격리된 git 워크트리 하나와 워커 에이전트 하나를 origin/main 기점으로 띄우고 감독한다. 작업이 하나뿐이어도 워커를 띄운다 — 지휘자의 체크아웃은 다른 세션이 함께 쓸 수 있어 거기서 브랜치를 만들지 않는다.",
   "author": {
     "name": "blackpet"
   },

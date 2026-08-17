@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "orca-oc",
-      "description": "여러 작업을 동시에 돌릴 때, /orca-oc 를 실행한 세션이 지휘자가 되어 작업 하나당 격리된 git 워크트리 하나와 Orca 워커 에이전트 하나를 origin/main 기점으로 띄우고 감독한다.",
+      "description": "작업을 돌릴 때, /orca-oc 를 실행한 세션이 지휘자가 되어 작업 하나당 격리된 git 워크트리 하나와 Orca 워커 에이전트 하나를 origin/main 기점으로 띄우고 감독한다. 작업이 하나뿐이어도 워커를 띄우고, 지휘자의 체크아웃에서는 브랜치를 만들지 않는다.",
       "author": {
         "name": "blackpet"
       },

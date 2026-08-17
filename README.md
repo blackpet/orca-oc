@@ -87,8 +87,10 @@ Example:
 /orca-oc refactor auth, retry payment webhooks, migrate the search index — all three at once
 ```
 
-If the request does not split into two or more jobs, the skill will not launch workers; it decides
-to just do the work directly. If the list is ambiguous, it asks before starting.
+A single job still gets its own worktree worker — the skill never does the work in the checkout you
+called it from. That checkout may be shared with other sessions, and creating or switching a branch
+there changes the branch out from under them, silently. The number of jobs decides how many workers
+to launch, not whether to use a worktree at all. If the list is ambiguous, it asks before starting.
 
 ## How a run goes
 
@@ -141,11 +143,11 @@ MIT
 
 [English](#orca-oc) | **한국어**
 
-**여러 작업을 동시에 돌리기 위한 Claude Code 스킬.** `/orca-oc`를 실행한 세션이 **지휘자**가 되어,
-작업 하나당 격리된 git 워크트리 하나와 [Orca](https://orca.computer) 워커 에이전트 하나를
-`origin/main` 기점으로 띄우고 감독한다.
+**작업을 격리된 워크트리에서 돌리기 위한 Claude Code 스킬.** `/orca-oc`를 실행한 세션이 **지휘자**가
+되어, 작업 하나당 격리된 git 워크트리 하나와 [Orca](https://orca.computer) 워커 에이전트 하나를
+`origin/main` 기점으로 띄우고 감독한다. 작업이 여럿이면 그만큼 동시에 돌아간다.
 
-워크트리 격리는 선택이 아니라 필수 조건이다. 워커 여럿이 한 체크아웃을 공유하면 브랜치와 미커밋
+워크트리 격리는 선택이 아니라 필수 조건이다. 한 체크아웃을 공유하면 브랜치와 미커밋
 변경이 서로를 덮어쓴다.
 
 ---
@@ -225,8 +227,10 @@ claude plugin marketplace remove orca-oc
 /orca-oc 인증 리팩터링, 결제 웹훅 재시도, 검색 인덱스 마이그레이션 세 개 동시에
 ```
 
-작업이 2개 이상으로 갈라지지 않으면 스킬은 워커를 띄우지 않고 그냥 직접 하라고 판단합니다.
-목록이 모호하면 착수 전에 되묻습니다.
+작업이 하나뿐이어도 워커를 띄웁니다 — 스킬을 호출한 그 체크아웃에서 직접 하지 않습니다. 그 체크아웃은
+다른 세션이 함께 쓰고 있을 수 있고, 거기서 브랜치를 만들거나 갈아타면 남의 세션이 보고 있던 브랜치가
+발밑에서 바뀌는데 증상이 조용합니다. 작업 개수는 워커를 몇 개 띄울지만 정할 뿐, 워크트리를 쓸지
+말지는 정하지 않습니다. 목록이 모호하면 착수 전에 되묻습니다.
 
 ## 실행 흐름
 
